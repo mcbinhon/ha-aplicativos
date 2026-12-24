@@ -1,0 +1,13 @@
+configuration:
+  codigo:
+    name: Código de convite
+    description: >-
+      Gerado no painel da TI, em VpnUltra > Convites (formato VU-XXXX-XXXX). Só é usado no primeiro cadastro.
+  servidor:
+    name: Endereço do servidor
+    description: >-
+      Endereço do servidor da TI, com a porta (exemplo - https://203.0.113.10:8434). Vazio usa o do pacote da TI.
+  pin:
+    name: Pin do certificado
+    description: >-
+      SHA-256 do certificado do servidor, fornecido pela TI. Sem ele o aplicativo não conecta.

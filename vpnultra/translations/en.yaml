@@ -1,0 +1,13 @@
+configuration:
+  codigo:
+    name: Invite code
+    description: >-
+      Created in the IT panel, under VpnUltra > Convites (format VU-XXXX-XXXX). Only used on first registration.
+  servidor:
+    name: Server address
+    description: >-
+      IT server address with port (example - https://203.0.113.10:8434). Empty uses the one in the IT package.
+  pin:
+    name: Certificate pin
+    description: >-
+      SHA-256 of the server certificate, provided by IT. The app does not connect without it.

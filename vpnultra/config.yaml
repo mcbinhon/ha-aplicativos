@@ -1,0 +1,21 @@
+name: VpnUltra
+version: "0.2.0"
+slug: vpnultra
+description: Coloca este Home Assistant na VpnUltra, a VPN da TI
+arch:
+  - aarch64
+  - amd64
+startup: services
+boot: auto
+# o túnel é criado na rede do próprio Home Assistant OS: é isso que deixa abrir o painel pelo IP 10.77.x.x
+host_network: true
+privileged:
+  - NET_ADMIN
+options:
+  codigo: ""
+  servidor: ""
+  pin: ""
+schema:
+  codigo: str?
+  servidor: str?
+  pin: str?
