@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini Live</title>
+<style>
+  :root { color-scheme: light dark; --fundo:#f4f6fb; --papel:#fff; --texto:#1b2333; --fraco:#5d687d; --cor:#2f6fed; --fala:#dfe9ff; }
+  @media (prefers-color-scheme: dark) { :root { --fundo:#10141d; --papel:#1a202d; --texto:#e9edf6; --fraco:#98a3b8; --cor:#6d9bff; --fala:#24365c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100dvh; display:flex; flex-direction:column; background:var(--fundo); color:var(--texto); font:16px/1.45 system-ui, sans-serif; }
+  #conversa { flex:1; overflow-y:auto; width:100%; max-width:720px; margin:0 auto; padding:20px 16px; display:flex; flex-direction:column; gap:10px; }
+  .b { max-width:85%; padding:10px 14px; border-radius:16px; background:var(--papel); overflow-wrap:anywhere; }
+  .b.eu { align-self:flex-end; background:var(--fala); }
+  .b.acao { background:none; padding:0 4px; color:var(--fraco); font-size:14px; }
+  footer { padding:14px 16px calc(20px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #estado { min-height:24px; text-align:center; color:var(--fraco); }
+  .b.ia { align-self:flex-start; }
+  #falar { margin-top:8px; width:88px; height:88px; border:0; border-radius:50%; background:var(--cor); color:#fff; cursor:pointer; box-shadow:0 0 0 calc(var(--nivel,0) * 14px) color-mix(in srgb, var(--cor) 25%, transparent); transition:box-shadow .08s; }
+  #falar:focus-visible { outline:3px solid var(--texto); outline-offset:4px; }
+  #falar.ligado { background:#c93a3a; }
+  #falar svg { width:36px; height:36px; fill:currentColor; }
+  @media (prefers-reduced-motion: reduce) { #falar { transition:none; box-shadow:none; } }
+</style>
+</head>
+<body>
+<main id="conversa" aria-live="polite"></main>
+<footer>
+  <div id="estado" role="status">Toque no microfone e fale</div>
+  <button id="falar" aria-label="Começar a conversa">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path id="icone"/></svg>
+  </button>
+</footer>
+<script>
+const $ = (i) => document.getElementById(i);
+const MIC = "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z";
+const PARAR = "M7 7h10v10H7z";
+const NOMES = { TurnOn: "Ligando", TurnOff: "Desligando", LiveContext: "Consultando a casa", LightSet: "Ajustando a luz", Vacuum: "Falando com o aspirador", SetPosition: "Movendo", Media: "Controlando o som", Volume: "Ajustando o volume", List: "Mexendo na lista", get_items: "Lendo a lista", broadcast: "Dando o aviso" };
+let s = null;            // conversa atual
+$("icone").setAttribute("d", MIC);
+
+const estado = (t) => { $("estado").textContent = t; };
+function balao(classe, texto) {
+  const d = document.createElement("div");
+  d.className = "b " + classe; d.textContent = texto;
+  $("conversa").append(d); $("conversa").scrollTop = 1e9;
+  return d;
+}
+// a transcrição chega em pedaços: junta no mesmo balão até mudar quem fala
+function escreve(quem, texto) {
+  if (!s.balao || s.quem !== quem) { s.balao = balao(quem, ""); s.quem = quem; }
+  s.balao.textContent = (s.balao.textContent + texto).trimStart();
+  $("conversa").scrollTop = 1e9;
+}
+function cala() { for (const f of s.tocando) f.stop(); s.tocando.clear(); s.proximo = 0; }
+function toca(dados) {
+  const pcm = new Int16Array(dados), buf = s.ctx.createBuffer(1, pcm.length, 24000), c = buf.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) c[i] = pcm[i] / 32768;
+  const f = s.ctx.createBufferSource(), sessao = s;
+  f.buffer = buf; f.connect(s.ctx.destination);
+  s.proximo = Math.max(s.proximo, s.ctx.currentTime + 0.05);
+  f.start(s.proximo); s.proximo += buf.duration;
+  s.tocando.add(f);
+  estado("Falando… pode interromper");
+  f.onended = () => { sessao.tocando.delete(f); if (s === sessao && !sessao.tocando.size) estado("Ouvindo…"); };
+}
+function encerra(texto) {
+  if (!s) return;
+  const x = s;
+  cala(); s = null;
+  x.som?.getTracks().forEach((t) => t.stop());
+  x.ws?.close(); x.ctx.close(); x.tela?.release?.();
+  $("falar").classList.remove("ligado"); $("falar").style.removeProperty("--nivel");
+  $("falar").setAttribute("aria-label", "Começar a conversa");
+  $("icone").setAttribute("d", MIC);
+  estado(texto || "Toque no microfone e fale");
+}
+async function comeca() {
+  if (!navigator.mediaDevices) return estado("O microfone só funciona com o Home Assistant aberto por https.");
+  const eu = s = { ctx: new AudioContext(), tocando: new Set(), proximo: 0 };
+  $("falar").classList.add("ligado");
+  $("falar").setAttribute("aria-label", "Encerrar a conversa");
+  $("icone").setAttribute("d", PARAR);
+  estado("Conectando…");
+  try {
+    const som = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    if (s !== eu) return som.getTracks().forEach((t) => t.stop());
+    s.som = som;
+    await s.ctx.audioWorklet.addModule("web/mic.js");
+  } catch (e) {
+    if (s === eu) encerra(e.name === "NotAllowedError" ? "Permita o uso do microfone e toque de novo." : "Não consegui abrir o microfone.");
+    return;
+  }
+  if (s !== eu) return;
+  navigator.wakeLock?.request("screen").then((t) => { if (s === eu) eu.tela = t; else t.release(); }, () => {});
+  const url = new URL("ws", location.href.replace(/([^/])$/, "$1/"));
+  url.protocol = url.protocol.replace("http", "ws");
+  const ws = s.ws = new WebSocket(url);
+  ws.binaryType = "arraybuffer";
+  let pronto = false;
+  const mic = new AudioWorkletNode(s.ctx, "mic", { numberOfOutputs: 0 });
+  s.ctx.createMediaStreamSource(s.som).connect(mic);
+  mic.port.onmessage = ({ data }) => {
+    if (s !== eu || !pronto || ws.readyState !== 1) return;
+    ws.send(data);
+    let p = 0; for (const v of new Int16Array(data)) p += v * v;
+    $("falar").style.setProperty("--nivel", Math.min(1, Math.sqrt(p / 1600) / 5000).toFixed(2));
+  };
+  ws.onmessage = ({ data }) => {
+    if (s !== eu) return;
+    if (data instanceof ArrayBuffer) return toca(data);
+    const m = JSON.parse(data);
+    if (m.t === "pronto") { pronto = true; estado("Ouvindo…"); $("falar").title = m.modelo; }
+    else if (m.t === "ouvi") escreve("eu", m.texto);
+    else if (m.t === "falei") escreve("ia", m.texto);
+    else if (m.t === "corta") { cala(); estado("Ouvindo…"); }
+    else if (m.t === "vez") s.balao = null;
+    else if (m.t === "acao") { s.balao = null; balao("acao", (Object.entries(NOMES).find(([k]) => m.nome.includes(k))?.[1] || "Consultando") + "…"); }
+    else if (m.t === "fim") encerra(m.texto);
+  };
+  ws.onclose = () => { if (s === eu) encerra("A conversa caiu. Toque para falar de novo."); };
+}
+$("falar").onclick = () => (s ? encerra() : comeca());
+addEventListener("pagehide", () => encerra());
+</script>
+</body>
+</html>

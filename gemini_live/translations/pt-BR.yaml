@@ -1,0 +1,13 @@
+configuration:
+  chave_gemini:
+    name: Chave do Gemini
+    description: Criada em aistudio.google.com/api-keys. Fica só neste aplicativo.
+  voz:
+    name: Voz
+    description: Voz do assistente.
+  modelo:
+    name: Modelo
+    description: Deixe vazio para usar o modelo de voz ao vivo mais novo da sua chave.
+  instrucoes:
+    name: Instruções da casa
+    description: Opcional. Exemplo - A "luz da frente" é a luz Escada.

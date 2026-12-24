@@ -1,0 +1,13 @@
+configuration:
+  chave_gemini:
+    name: Gemini API key
+    description: Created at aistudio.google.com/api-keys. Kept inside this app only.
+  voz:
+    name: Voice
+    description: Assistant voice.
+  modelo:
+    name: Model
+    description: Leave empty to use the newest live voice model available to your key.
+  instrucoes:
+    name: House instructions
+    description: Optional extra instructions for the assistant.
