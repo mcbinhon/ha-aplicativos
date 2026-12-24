@@ -330,6 +330,21 @@ async def http(app):
     await app["http"].close()
 
 
+async def confere():
+    """Só para o registro: mostra já na partida se o Home Assistant entrega os aparelhos."""
+    try:
+        async with aiohttp.ClientSession() as h:
+            log(f"Home Assistant: {len(await ferramentas(h))} ferramentas de aparelhos")
+    except (Falha, aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError) as e:
+        log(f"Home Assistant: {e if isinstance(e, Falha) else type(e).__name__}")
+
+
+async def principal():
+    app = criar()
+    app["confere"] = asyncio.create_task(confere())
+    return app
+
+
 def criar():
     app = web.Application(middlewares=[so_ingress])
     app["ativas"] = set()
@@ -342,4 +357,4 @@ def criar():
 
 if __name__ == "__main__":
     log("Gemini Live pronto: abra pelo menu lateral do Home Assistant")
-    web.run_app(criar(), port=8099, access_log=None, print=None)
+    web.run_app(principal(), port=8099, access_log=None, print=None)
